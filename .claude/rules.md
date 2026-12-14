@@ -65,6 +65,12 @@
 - 硬件测试通过 → 贴串口日志（`COM10`）
 - bug 修复 → 贴复现前后对比
 
+[MUST][R24] **外部依赖变更（库升级 / 换器件 / 换环境）后，必须回查"直接依赖该依赖的既有结论"，逐条复核后再沿用。**
+- 触发：`dependencies.lock` 变动、`managed_components/` 版本变化、换传感器/模块、换构建环境。
+- 动作：列出受影响的 FEAT/bug/spec 结论 → 逐条回源码核对 → 标注「仍成立 / 已失效 / 待复核」→ 失效的当场改，不许沉默沿用。
+- **本仓案例（2026-12-14）**：esp-modbus 2.1.3→2.1.4 只验证了"能跑"，未回查旧结论 ⇒ 遗留 5 处引用指向 v1 已不存在的 `mbrtu_m.c` / `portserial_m.c`，其中 1 条（收帧 `eSndState` 门控）在 v2 完全失效。
+- ⛔ 禁止以"升级后功能正常"替代"旧结论仍成立"——两者是不同命题。
+
 [MUST][R25] bug/FEAT 的验证结论必须注明**验证条件**（用什么硬件/环境、验证了哪条因果链）。凡"数值非零/链路通"级验证，禁止推断为"功能正常"——功能验证必须扰动输入并观察输出跟随。
 
 ### §2 L2 流程规则
@@ -150,6 +156,9 @@
 | `arm-none-eabi-gdb` | `xtensa-esp32s3-elf-gdb` | 同上 |
 | `firmware/` 源码根 | `main/` | `scripts/*.sh` 的默认路径已改 |
 | 三源"GitHub 调研"为强制项（R27 起步） | 本项目**本地权威源**（`判据全集.md`、`docs/hardware/`、ESP-IDF 本地源码）同样算源①/源②，且**优先于外搜**（R26） | 保留 R27 三源结构，来源池扩为"本地 + 外网" |
+| `[R22]` codegraph 工具优先（`.skills\codegraph.bat`） | 本仓**无 codegraph 工具**，检索靠 `grep` + `docs/INDEX.md` 场景地图 | **未移植**（工具缺失） |
+| `[R23]` 阶段 5 Review 前触发 `requesting-code-review` skill | 本仓 FEAT 流程已建，但未绑定该 skill | **未移植**（skill 未落地）；FEAT 评审按 `docs/features/` 模板人工逐条过 |
+| `[R24]` 外部依赖解除后回查相关结论 | 本仓同样需要（esp-modbus 升级即前科） | **已补**（见 §2 的 `[MUST][R24]`，2026-12-14） |
 
 > ⚠️ **未移植项**：`docs/bugs/`、`docs/troubleshooting/bug_shturl`、`docs/summary/lessons_summary.md`、`docs/features/*.template*`、`docs/features/维护地图.md`。
 > 本项目的等价物 = `桌面\报告\审计报告\esp\检测记录\` ＋ `.workbuddy/memory/判据全集.md`（`R3`/`R15` 暂映射到这两处，见 `docs/INDEX.md`）。

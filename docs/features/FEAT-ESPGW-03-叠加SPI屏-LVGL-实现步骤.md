@@ -38,7 +38,7 @@
 | **IDF 本地头文件（①源）** | `esp_lcd_panel_io_spi.c:65-115`、`esp_lcd_panel_ops.c:13-73` | `components/esp_lcd/…`（IDF v5.4） |
 | **Issue 区（②源前半）** | esp-bsp **#716**（`trans_size`+双缓冲 ⇒ `flush_ready` 提前）、**#707**（缓冲不可运行时切换） | https://github.com/espressif/esp-bsp/issues/716 |
 | **权威社区（②源后半，R33）** | StackOverflow [#79141161](https://stackoverflow.com/questions/79141161/esp32-s3-geek-lcd-screen-programming)；esp32.com [t=18957](https://esp32.com/viewtopic.php?t=18957) / [f=19&t=44897](https://esp32.com/viewtopic.php?f=19&t=44897) / [t=3029](https://esp32.com/viewtopic.php?t=3029)；forum.lvgl.io [#7807](https://forum.lvgl.io/t/esp-s3-issue-with-horizontal-banding-on-lcd-ili9488/7807/6) / [#12109](https://forum.lvgl.io/t/ili9488-display-issues-using-esp32s3-parallel-3-5-touch/12109/26) / [#9049](https://forum.lvgl.io/t/periodic-wrong-pixels-using-dma-spi-esp32/9049) / [#16849](https://forum.lvgl.io/t/esp32-s3-st7789-lvgl-platformio-esp-idf-spi/16849) | 见④ §2.5 |
-| **数据来源** | `holding_regs` 快照 + 状态字段 | `main\mb_param.h:51-57`、`main\master_app.c` |
+| **数据来源** | `holding_regs` 快照 + 状态字段 | `main\mb_param.h::CID_WR_WIN_ANOM`、`main\master_app.c` |
 
 > **⚠️ 前提已核实**：本工程 `grep -rc "esp_lcd_\|lvgl_port_\|lv_" main/*.c main/*.h` ⇒ **全 0 命中** ⇒ 上述 API 均为"项目从未用过" ⇒ **R27 生效**。
 
@@ -61,7 +61,7 @@
 | 颜色顺序 | **`LCD_RGB_ELEMENT_ORDER_BGR`** | ov-watch 实测 |
 | DC 极性 | **默认低=命令 / 高=数据**（`flags` 保持全 0） | IDF `esp_lcd_panel_io_spi.c:102-104` |
 | CS | **必须接**（该模组有 CS），交 **SPI 外设**驱动 | `esp_lcd_panel_io_spi.c:83`；esp32.com t=3029 |
-| 引脚（**建议，实物丝印待实测**） | `SCLK=GPIO12` / `MOSI=GPIO11`（SPI2 IOMUX 默认）、`CS=GPIO5`、`DC=GPIO9`、`RST=GPIO14`、`BL=GPIO4` | `master_app.c:167-177`（GPIO10 已被 Modbus RTS 占用，故 CS 避开 GPIO10）；⚠️ 见 §7 待实测 |
+| 引脚（**建议，实物丝印待实测**） | `SCLK=GPIO12` / `MOSI=GPIO11`（SPI2 IOMUX 默认）、`CS=GPIO5`、`DC=GPIO9`、`RST=GPIO14`、`BL=GPIO4` | `master_app.c::master_snapshot_plausible`（GPIO10 已被 Modbus RTS 占用，故 CS 避开 GPIO10）；⚠️ 见 §7 待实测 |
 | 绘制缓冲 | 整屏 **128×160×2 = 40 KB**（内部 RAM）**＋ 单缓冲**（`double_buffer=false`） | 规避 esp-bsp #716 / forum.lvgl.io #7807（P-03/P-08） |
 | 分区表 | **`CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y`**（factory **1 M → 1500 K**） | IDF `partitions_singleapp_large.csv`（当前 `sdkconfig:545` 为 `SINGLE_APP`） |
 
@@ -134,7 +134,7 @@
 | | |
 |---|---|
 | **目标** | 屏上稳定显示**一个静态文字**，LVGL 任务与轮询任务并存不打架 |
-| **动作** | ① 加依赖 `lvgl/lvgl`（9.x）+ `espressif/esp_lvgl_port`（`^2`）；② `idf.py menuconfig`：勾 Montserrat 14/20，关掉用不上的模块；③ 写 `display_port.c`（§4.2）；④ 建 LVGL 任务跑 `lv_timer_handler`；⑤ 🔴 **核任务优先级**：`modbus_poll_task` 优先级 = **1**（`master_app.c:210`）⇒ **LVGL 任务不得高于它** |
+| **动作** | ① 加依赖 `lvgl/lvgl`（9.x）+ `espressif/esp_lvgl_port`（`^2`）；② `idf.py menuconfig`：勾 Montserrat 14/20，关掉用不上的模块；③ 写 `display_port.c`（§4.2）；④ 建 LVGL 任务跑 `lv_timer_handler`；⑤ 🔴 **核任务优先级**：`modbus_poll_task` 优先级 = **1**（`master_app.c::master_apply_cmd`）⇒ **LVGL 任务不得高于它** |
 | **产出** | 屏上出现 `Hello`；串口仍稳定打印 CID#0..4 |
 | **验收** | 连续 5 min：`transaction processing time` 仍 **1000/1040 ms 交替**；无 watchdog |
 | **回退** | 去掉 `esp_lvgl_port` 依赖即回 S2 |
@@ -153,7 +153,7 @@
 | | |
 |---|---|
 | **目标** | 显示 SoundDog 5×Holding + 报警横幅 |
-| **动作** | ① 复用 `holding_regs` 快照（`mb_param.h:51-57`）；② 报警状态机：`ALARM_CNT`/`RELEASE_CNT` 推 正常/累积中/**报警**；③ **报警用红色** |
+| **动作** | ① 复用 `holding_regs` 快照（`mb_param.h::CID_WR_WIN_ANOM`）；② 报警状态机：`ALARM_CNT`/`RELEASE_CNT` 推 正常/累积中/**报警**；③ **报警用红色** |
 | **验收** | 从站应答时，屏上 5 值与 MQTT payload / 串口打印**三方一致** |
 | **回退** | 保留 S4 |
 
@@ -242,7 +242,7 @@ void lcd_probe(void)
 void ui_start(esp_lcd_panel_io_handle_t io, esp_lcd_panel_handle_t panel)
 {
     lvgl_port_cfg_t port_cfg = ESP_LVGL_PORT_INIT_CONFIG();
-    /* ⚠️ modbus_poll_task 优先级=1（master_app.c:210）⇒ LVGL 不得更高 */
+    /* ⚠️ modbus_poll_task 优先级=1（master_app.c::master_apply_cmd）⇒ LVGL 不得更高 */
     /* port_cfg.task_priority = 1; */
     /* port_cfg.task_max_sleep_ms = 500; */
     ESP_ERROR_CHECK(lvgl_port_init(&port_cfg));

@@ -56,8 +56,8 @@ idf.py -p COM10 flash monitor
 | `block_trim_free` = TLSF **堆损坏**；发现点在 WiFi 任务 `wifi_malloc` ⇒ **`T45` 发现点 ≠ 肇因点** | `检测记录 §6bf-B/C` |
 | **一请求收到两帧**且两帧都通过 CRC/地址/功能码校验，`invoke handler` 被调用两次 | `检测记录 §6bg-E/F`（本地抓包 `com10_2119.bin` 重算） |
 | **半双工【不做内部回环】**（`rs485tx_rx_en = 0`）⇒ 作废"TX 回环"成因 | `esp-idf/components/hal/esp32s3/include/hal/uart_ll.h:743-753` |
-| **`event.trans_id` 在"取事件时"盖当前值** ⇒ 跨事务丢弃分支形同虚设 ⇒ 迟到应答被本事务吃下 | `port_event.c:96-97/133` ＋ `mb_master.c:601/625-629` |
-| **`reg_buffer_ptr` 请求结束后不清空 ⇒ 悬垂**（use-after-free） | `mbc_serial_master.c:173/370`；官方 **#164** |
+| **`event.trans_id` 在"取事件时"盖当前值** ⇒ 跨事务丢弃分支形同虚设 ⇒ 迟到应答被本事务吃下 | `port_event.c::mb_port_event_post` ＋ `mb_master.c::mbm_poll` |
+| **`reg_buffer_ptr` 请求结束后不清空 ⇒ 悬垂**（use-after-free） | `mbc_serial_master.c::mbc_serial_master_send_request`；官方 **#164** |
 | 官方 **#16**：RTU 响应帧**无事务号、无起始地址** ⇒ 「读寄存器移位」**协议层无解**；建议**一次读整块 + 出错清 FIFO 重试 + 应用层自校验** | `espressif/esp-modbus#16`（Espressif 回复） |
 | 官方 **#135**：同形堆损坏（崩在 `get_parameter` 的 `calloc`），修复进 **v2.1.1** | `espressif/esp-modbus#135` |
 | `v2.1.4（2026-10-01）` 含 `EPROT-83 半处理状态事务处理` / `EPROT-76 rx 超时冷却` / `EPROT-69 广播帧处理` | esp-modbus releases |
@@ -68,12 +68,12 @@ idf.py -p COM10 flash monitor
 
 | DR | 决策 | 理由 |
 |---|---|---|
-| **DR-1** | 字典缩到 **1 个 CID**，`mb_size = MASTER_PARAM_CNT(5)`，`param_size = sizeof(sounddog_holding_t)(10)` | ⚠️ `mbc_master_set_param_data()` 以 **`param_size` 字节**为准逐 `u16` 拷贝（`esp_modbus_master.c:468-472`）；若仍写 `PARAM_SIZE_U16(2)` ⇒ **只拷 2 字节，后 4 字段恒为 0** |
+| **DR-1** | 字典缩到 **1 个 CID**，`mb_size = MASTER_PARAM_CNT(5)`，`param_size = sizeof(sounddog_holding_t)(10)` | ⚠️ `mbc_master_set_param_data()` 以 **`param_size` 字节**为准逐 `u16` 拷贝（`esp_modbus_master.c::mbc_master_set_param_data`）；若仍写 `PARAM_SIZE_U16(2)` ⇒ **只拷 2 字节，后 4 字段恒为 0** |
 | **DR-2** | 保留 `MASTER_PARAM_CNT = 5`（寄存器个数），新增 `MASTER_CID_CNT = 1`（CID 个数） | 避免语义混淆；`device_parameters[]` 长度改用 `MASTER_CID_CNT` |
 | **DR-3** | 打印**仍按 `CID#n 字段名 = 值` 逐字段输出** | 保持与历史日志（用户诊断口径）一致，避免改判读习惯 |
 | **DR-4** | 校验用**从站自身语义**做整块判定（`WIN_LEN ≡ 100`、`TH∈[100,2000]`、其余 `[1,100]`） | 官方 #16 建议③；回声帧 `byte count = 0` ⇒ 全 0 ⇒ 必然被拦下 |
 | **DR-5** | 失败/可疑 ⇒ `uart_flush_input(MB_PORT_NUM)` 后**重读一次**，两轮都不通过才跳过上行 | 官方 #16 建议②（ESP32 侧 `vMBMasterRxFlush()` 的等价物） |
-| **DR-6** | 日志用 `esp_log_level_set("*", ESP_LOG_DEBUG)`，**不改 `CONFIG_LOG_DEFAULT_LEVEL`** | `MB_PRT_BUF` 用的是**动态 tag**（`parent_name + ":MB_RECV"`，`mb_common.h:71`），固定 tag 的两行 `esp_log_level_set` **覆盖不到** ⇒ 这正是历史抓包里 `:MB_RECV`/`:MB_TRANSMIT`/`:PORT_SEND` **全为 0 次**的原因 |
+| **DR-6** | 日志用 `esp_log_level_set("*", ESP_LOG_DEBUG)`，**不改 `CONFIG_LOG_DEFAULT_LEVEL`** | `MB_PRT_BUF` 用的是**动态 tag**（`parent_name + ":MB_RECV"`，`mb_common.h::MB_PRT_BUF`），固定 tag 的两行 `esp_log_level_set` **覆盖不到** ⇒ 这正是历史抓包里 `:MB_RECV`/`:MB_TRANSMIT`/`:PORT_SEND` **全为 0 次**的原因 |
 | **DR-7** | 堆诊断三项 + 栈扩容，均标为**诊断期临时** | 毒化/跟踪有开销；抓到第一现场后须关（§6 回滚） |
 
 ---
@@ -164,7 +164,7 @@ for (int attempt = 0; (attempt < 2) && !round_ok; attempt++) {
 
 **⚠️ 待实测**
 1. **「回声」仍为推断**（不是 AC-3 坐实不了就改结论）。
-2. **`v2.1.4` 是否真修了 #164** —— 本地核对：`reg_buffer_ptr` **仍未清空**（`mbc_serial_master.c:173` 只赋值）⇒ ⚠️ **悬垂仍在**；2.1.4 新增的是 `curr_trans_id = 0` 复位（`mb_master.c:703`）与冷却（EPROT-76）⇒ **迟到帧在"报错后"才会被真丢弃**。
+2. **`v2.1.4` 是否真修了 #164** —— 本地核对：`reg_buffer_ptr` **仍未清空**（`mbc_serial_master.c::mbc_serial_master_send_request` 只赋值）⇒ ⚠️ **悬垂仍在**；2.1.4 新增的是 `curr_trans_id = 0` 复位（`mb_master.c::mbm_poll`）与冷却（EPROT-76）⇒ **迟到帧在"报错后"才会被真丢弃**。
 3. `reg_buffer_ptr` 只越界 2 字节（回调有长度防护）⇒ **是否足以致堆损坏未坐实**；**栈溢出候选 A 仍在册**（`T45`）。
 
 **⚠️ 边界**

@@ -51,9 +51,10 @@
 | `docs/spec/ESP32-Modbus-Gateway-三源预研.md` | 预研（从站事实、板型引脚、协议参数） |
 | `docs/RS485抓信号台账-2026-09-22.md` | 抓信号记录 |
 | `docs/RS485联调进度-2026-09-22.md` | 联调进度 |
-| `tools/modbus_slave.py` | **从站语义真相**（5 寄存器 0..4，`WIN_LEN≡100` 拒写，范围校验） |
+| `docs/features/重构方案-对齐embedspec-2026-11-26.md` | **2026-11-26 规则/文档治理重构方案**：三阶段（P0 门禁 → P1 文档漂移检测 → P2 规格归属澄清）；含执行记录与实测结果 |
+| `tools/modbus_slave.py` | **从站语义真相**（**9 寄存器**：0..4 可写参数、5..8 只读遥测，`WIN_LEN≡100` 拒写，范围校验） |
 | `tools/mqtt_payload.py` | MQTT 上行/下行 payload 的 **Python 镜像**（与 C 端逐字符对撞，反查护栏） |
-| `tools/test_*.py` | 单测（`pytest tools/ -q`，当前 **35 passed**） |
+| `tools/test_*.py` | 单测（`pytest tools/ -q`，当前 **39 passed**） |
 
 ## 维护规则
 

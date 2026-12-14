@@ -1,6 +1,9 @@
 # 项目全局上下文（会话自动继承）
 <!-- DOC-STATE: CHIP=ESP32-S3(N16R8), RTOS=FreeRTOS_ESP-IDF, BUILD=CMake+idf.py+xtensa-esp32s3-elf-gcc, TASKS=1业务任务(modbus_poll)+IDF内置, HSE=N/A(模组40MHz晶振), MIN_STACK=8192 -->
 <!-- 最后同步：2026-10-19（FEAT-ESPGW-05 落地后） -->
+<!-- DOC-PINS: OLED=I2C1:PB6,PB7 | MPU=I2C2:PF1,PF0 | SHT=I2C3:PA8,PC9 -->
+<!-- DOC-PINS 说明：本行是**从站三条 I2C 总线的唯一机器可读声明**，由 check_doc_drift.py 与 SoundDog 源码比对。
+     改总线/引脚必须同时改本行，否则提交被拦。SHT30 引脚在 BSP/sht30.c 内写死，脚本只校验其总线。 -->
 
 > **规则全集** = `.claude/rules.md`（R0~R32，强制）｜**文档索引** = `docs/INDEX.md`（先读它，R1）
 > **项目记忆** = `.workbuddy/memory/MEMORY.md`（索引，自动注入）＋ `判据全集.md`（全文，按需读）

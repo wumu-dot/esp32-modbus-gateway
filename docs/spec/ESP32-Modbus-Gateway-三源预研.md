@@ -46,27 +46,30 @@
 - 总线拓扑一旦启动，**主站任务持有事件循环**：`MB_EVENT_STACK_STARTED` 起会 `eMBMasterPoll()` 轮询发送队列（`mbc_serial_master.c`）。所有上层请求必须经 `handle` 串行调用，不能绕开。
 
 ### 1.2 ⚠️ API 是"阻塞 + 单飞"（最高优先副作用）
-- `mbc_serial_master_send_request`（`mbc_serial_master.c:168`）：先 `xSemaphoreTake(mbm_sema, MB_SERIAL_API_RESP_TICS)` 拿**二进制信号量**，期间任何并发 `get/set` 会**阻塞至多 `MB_MAX_RESPONSE_TIME_MS`** 或直接失败；一次仅一个请求在飞。
-- `get_parameter/set_parameter` 每次 **`calloc(pdata)`**（= `mb_size<<1` 字节）并在返回前 `free`（`mbc_serial_master.c:407/457`）——**每次访问都有堆分配/释放**，高频率轮询下是堆抖动来源（见资源预算）。
+- `mbc_serial_master_send_request`（`mbc_serial_master.c::mbc_serial_master_send_request`）：先 `xSemaphoreTake(mbm_sema, MB_SERIAL_API_RESP_TICS)` 拿**二进制信号量**，期间任何并发 `get/set` 会**阻塞至多 `MB_MAX_RESPONSE_TIME_MS`** 或直接失败；一次仅一个请求在飞。
+- `get_parameter/set_parameter` 每次 **`calloc(pdata)`**（= `mb_size<<1` 字节）并在返回前 `free`（`mbc_serial_master.c::mbc_serial_master_get_parameter`）——**每次访问都有堆分配/释放**，高频率轮询下是堆抖动来源（见资源预算）。
 - 上层**必须**在普通任务里调用（不可在 ISR/高优先实时任务阻塞等待）。
 
 ### 1.3 数据字典（Data Dictionary）硬约束
-- `set_descriptor` 校验：**`cid` 必须严格顺序 0..N-1** 且等于表下标；`param_key` 非空；`mb_size>0`（`mbc_serial_master.c:152`）。**cid 不连续/乱序 → setup 失败 `ESP_ERR_INVALID_ARG`**。
-- 参数按名查找：**`strlen` 先比长度，再 `memcmp` 比内容**（`mbc_serial_master.c:358`）。**名字重名 → 误命中错误参数**；广播写（`mb_slave_addr==0`）只在写模式允许，主站**读访问地址 0 → 直接报错**（`mbc_serial_master.c:370`）。
+- `set_descriptor` 校验：**`cid` 必须严格顺序 0..N-1** 且等于表下标；`param_key` 非空；`mb_size>0`（`mbc_serial_master.c::mbc_serial_master_set_descriptor`）。**cid 不连续/乱序 → setup 失败 `ESP_ERR_INVALID_ARG`**。
+- 参数按名查找：**`strlen` 先比长度，再 `memcmp` 比内容**（`mbc_serial_master.c::mbc_serial_master_get_parameter`）。**名字重名 → 误命中错误参数**；广播写（`mb_slave_addr==0`）只在写模式允许，主站**读访问地址 0 → 直接报错**（`mbc_serial_master.c::mbc_serial_master_get_parameter`）。
 
 ### 1.4 发送/帧校验（off-by-one 与 CRC）
-- `eMBMasterRTUSend`（`mbrtu_m.c:203`）：**`pucMasterSndBufferCur[ADDR_OFF] = ucSlaveAddress`**，随后计算并追加 CRC16。**帧地址字段直接写 `mb_reg_start`，不做 +1**；而从站（FreeModbus）回调前内部 `usRegAddress++`。⇒ **主站 `mb_reg_start` 必须用 0 基址**（与 R34 完全对称）。
-- `xMBMasterRTUReceiveFSM`（`mbrtu_m.c:250`）要求 `eSndState` 处于 `TX_IDLE`/`TX_XFWR` 才收；`eMBMasterRTUReceive` 做 **`usMBCRC16()==0` 校验**（`:177`），CRC 错 → `MB_EIO`。
+- `eMBMasterRTUSend`（v1 `mbrtu_m.c`；**v2 对应 `rtu_master.c::mbm_rtu_transp_send`**，写作 `snd_buf_cur[MB_SER_PDU_ADDR_OFF] = slv_addr`）：**帧地址字段直接写 `mb_reg_start`，不做 +1**；随后由 `mb_crc16` 计算并追加 CRC16（v2 `mbm_rtu_transp_send` 内 `crc16 = mb_crc16(...)`）；而从站（FreeModbus）回调前内部 `usRegAddress++`。⇒ **主站 `mb_reg_start` 必须用 0 基址**（与 R34 完全对称）。
+- ⚠️ **2026-12-14 复核：本条原依据已失效，勿再据此解释丢帧/超时。**
+  - 原文称「`xMBMasterRTUReceiveFSM` 要求 `eSndState` 处于 `TX_IDLE`/`TX_XFWR` 才收」—— **v2.1.4 全库无 `eSndState` / `TX_IDLE` / `TX_XFWR`**（0 命中），且 `rtu_master.c::mbm_rtu_transp_rcv_fsm` 是**空桩**（函数体仅 `return false`）⇒ 该发送状态门控在 v2 **不存在**。
+  - **v2 实际收帧机制：待复核**（未逐行走读，不编结论）。
+  - CRC 部分仍成立：`mbcrc.c::mb_crc16` 计算，收帧侧判 `mb_crc16(buf, len) == 0`（`rtu_master.c` 收帧路径），非 0 视为错帧。
 
 ### 1.5 超时与广播（主站视角的时序副作用）
-- 发完最后字节 → `vMBMasterPortTimersRespondTimeoutEnable()`（`mbrtu_m.c:364`）；超时 → `xMBMasterRTUTimerExpired` 置 `EV_ERROR_RESPOND_TIMEOUT` → `mbc` 层映射 **`ESP_ERR_TIMEOUT`(0x107)**。
+- 发完最后字节 → `mb_port_timer_respond_timeout_enable()`（v2 在 `rtu_master.c::mbm_rtu_transp_send` 内调用；v1 为 `vMBMasterPortTimersRespondTimeoutEnable`）；超时 → 置 `EV_ERROR_RESPOND_TIMEOUT` → `mbc` 层映射 **`ESP_ERR_TIMEOUT`(0x107)**。
 - 广播帧 → 改启 **convert delay**（`FMB_MASTER_DELAY_MS_CONVERT`，默认 200ms），主站**不等待响应**。
 - 响应超时默认 `FMB_MASTER_TIMEOUT_MS_RESPOND=3000ms`（Kconfig/Kconfig:57）；单飞信号量 `MB_SERIAL_API_RESP_TICS = MB_MAX_RESPONSE_TIME_MS=5000ms`（`port/port.h:98`）。
 
 ### 1.6 RS485 收发方向（与 SoundDog 从站实现不同！）
 - ESP32 主站方向切换由 **UART 硬件 RS485 半双工模式**自动完成：`uart_set_mode(UART_MODE_RS485_HALF_DUPLEX)` + `uart_set_pin(RTS引脚=DE/RE)`。portserial 层**只做软件收发状态机**，不手动翻转 DE。
-  - `vMBMasterPortSerialEnable`（`port/portserial_m.c:129`）：TX 前 `vMBMasterRxFlush()` 清残留 + 停收；`xMBMasterPortSerialTxPoll`（`:177`）发完 **`uart_wait_tx_done(..., MB_SERIAL_TX_TOUT_TICKS)` 阻塞等待** 再切回接收。
-  - t3.5 帧尾由 `uart_set_rx_timeout(MB_SERIAL_TOUT)` + 软件 re-arm 实现（`portserial_m.c:324`）；`uart_set_always_rx_timeout(true)`（`:330`）。
+  - `vMBMasterPortSerialEnable`（v1 `port/portserial_m.c`；**v2 已合并进 `port_serial.c::mb_port_ser_send_data`**）：TX 前 `mb_port_ser_rx_flush()` 清残留；发送后 **`uart_wait_tx_done(..., MB_SERIAL_TX_TOUT_TICKS)` 阻塞等待** 再切回接收。v1 里 flush 与 tx_poll 分属两个函数，v2 合并在同一函数内。
+  - t3.5 帧尾由 `uart_set_rx_timeout(MB_SERIAL_TOUT)` + 软件 re-arm 实现（v2：`port_serial.c::mb_port_ser_create` 内设置）；同函数内 `uart_set_always_rx_timeout(true)`。
 - **对比结论**：SoundDog 从站用 FreeModbus-CMSIS-RTOS2 移植（手动 GPIO DE=PD11 翻转）；ESP32 主站走 UART HW RTS 自动方向。**主站侧需要一根 DE/RE 连到 ESP32 UART RTS 引脚**（不是普通 GPIO 手动翻转，除非刻意关掉半双工模式自己控）。这是两个工程方向控制的**最大差异点**，移植思路不可直接套用。
 
 ### 1.7 资源尺寸（Kconfig 默认，见 §五预算）

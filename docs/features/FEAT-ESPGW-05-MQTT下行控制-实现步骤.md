@@ -44,9 +44,9 @@
 | `MQTT_EVENT_DATA` 也可能一次到达完整报文 | `docs/en/api-reference/protocols/mqtt.rst:201` |
 | ⭐ **`esp_mqtt_event_t` 的 `data` 无 NUL 结尾**，必须按 `data_len` 转存 | `mqtt_client.h:191-192` |
 | 写 API 签名 | `esp_modbus_master.h:400`：`mbc_master_set_parameter(void *ctx, uint16_t cid, uint8_t *value, uint8_t *type)` |
-| ⭐⭐ **写路径 `param_size` 语义与读相反**：`calloc(mb_size<<1)` 后按 **`param_size` 字节**从实例拷入 ⇒ 单寄存器写必须给 **2** | `mbc_serial_master.c:435-470` |
-| ⭐ **字典允许"读整块 + 写单条"重叠**：`set_descriptor` 只校验 `cid == 序号`、`param_key != NULL`、`mb_size > 0` | `mbc_serial_master.c:134-153` |
-| 从站整批写**原子**，`WIN_LEN` 固定拒写 | `SoundDog\...\App\modbus_app.c:100-116`；`tools\modbus_slave.py` |
+| ⭐⭐ **写路径 `param_size` 语义与读相反**：`calloc(mb_size<<1)` 后按 **`param_size` 字节**从实例拷入 ⇒ 单寄存器写必须给 **2** | `mbc_serial_master.c::mbc_serial_master_set_parameter` |
+| ⭐ **字典允许"读整块 + 写单条"重叠**：`set_descriptor` 只校验 `cid == 序号`、`param_key != NULL`、`mb_size > 0` | `mbc_serial_master.c::mbc_serial_master_set_descriptor` |
+| 从站整批写**原子**，`WIN_LEN` 固定拒写 | `SoundDog\...\App\modbus_app.c::reg_is_valid`；`tools\modbus_slave.py` |
 
 ### 源② 官方文档（本地 ESP-IDF）
 
