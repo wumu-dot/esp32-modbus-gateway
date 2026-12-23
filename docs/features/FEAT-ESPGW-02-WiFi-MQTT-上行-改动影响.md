@@ -56,7 +56,7 @@
 - 数据字典：0 基址、范围宏、寄存器映射（GW-01/02/07/10）
 - 主站 init 序列：`create_serial → set_pin → set_descriptor → set_mode → start`
 - 唯一轮询任务：独占主站 API、1000ms 周期（GW-04/GW-05）
-- RS485 半双工：RTS=GPIO19 自动驱动 DE/RE（GW-07）
+- RS485 半双工：RTS=GPIO10 自动驱动 DE/RE（GW-07，ESP32-S3 现行；旧值 GPIO19 已作废勿用）
 
 ---
 

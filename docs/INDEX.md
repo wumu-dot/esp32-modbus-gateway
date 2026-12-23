@@ -39,7 +39,7 @@
 | `docs/features/FEAT-ESPGW-01-主站轮询-Modbus-RTU.md` | 主站骨架、数据字典、0 基址（GW-01）、裁剪决策 C-01~C-07 |
 | `docs/features/FEAT-ESPGW-02-WiFi-MQTT-上行-实现与验证.md` | WiFi STA + MQTT 上行、断网重连、双出一源 |
 | `docs/features/FEAT-ESPGW-02-WiFi-MQTT-上行-改动影响.md` | 02 的改动影响地图与风险对策 |
-| `docs/features/FEAT-ESPGW-03-叠加SPI屏-LVGL-实现步骤.md` | 1.8″ TFT `ST7735S` + LVGL，坑清单 P-01~P-12 |
+| `docs/features/FEAT-ESPGW-03-叠加SPI屏-LVGL-实现步骤.md` | ⚪ **已取消（不做）**：原 1.8″ TFT `ST7735S` + LVGL 方案仅作历史存档 |
 | `docs/features/FEAT-ESPGW-04-主站整块读与堆栈诊断-实现步骤.md` | 整块读（官方 #16）＋ 堆毒化/跟踪 ＋ 栈 8192；含本机 `idf.py` 四坑配方 |
 | `docs/features/FEAT-ESPGW-05-MQTT下行控制-实现步骤.md` | MQTT 订阅 → 队列 → `set_parameter` → ack；K1~K8 坑清单 |
 | `docs/hardware/ESP32-S3-COREBOARD-V1.4-原理图.md` | 本板原理图内部化（供电/USB/按键/strap/排针） |

@@ -1,6 +1,6 @@
 # FEAT-ESPGW-01：ESP32 Modbus RTU 主站 + 数据字典 + 轮询（串口打样）
 
-> 状态：**工程骨架开发中（R31 编码门控已通过）**
+> 状态：**历史打样文档（RTU 主站链路后续已闭环）**；板型/引脚/寄存器数若与现行不符，以 00-当前状态表-esp.md 为准（现行为 ESP32-S3-N16R8、RTS=GPIO10、9×Holding）
 > 日期：2026-09-14
 > 依赖：预研 `docs/spec/ESP32-Modbus-Gateway-三源预研.md`（§0 从站事实 / §7 板型引脚确认）
 > 基准：Espressif 官方 `esp-modbus` main 分支 `examples/serial/mb_serial_master`（v2.x API）
@@ -13,19 +13,19 @@
 
 本期只打穿 **Modbus RTU 链路**（主站轮询 + 串口打印打样），**不接 WiFi/MQTT**（上行已由后续 **FEAT-ESPGW-02-WiFi-MQTT-上行-实现与验证.md** 承接，本文档只做 RTU 链路层）。参照预研 §7.3 阶段安排。
 
-- **硬件**：ESP32-WROOM-32D；UART2；TX=GPIO17(RTS 见 §0.2)、RX=GPIO16、**RTS=GPIO19(DE/RE)**（预研 §7.2）
+- **硬件**：现行 **ESP32-S3-N16R8**（早期打样按 ESP32-WROOM-32D 预研，已换板）；UART2；TX=GPIO17、RX=GPIO16、**RTS=GPIO10(DE/RE)**（早期预研 GPIO19 已作废勿用，因 GPIO19 未引出且属 USB2）
 - **协议**：RTU 115200-8N1 无校验（预研 §7.4 / GW-10）
 - **方向控制**：UART 硬件 RS485 半双工，RTS 自动驱动 DE/RE（预研 §1.6 / GW-07）
-- **从站**：SoundDog addr=0x01，5×Holding，0 基址
+- **从站**：SoundDog addr=0x01，现行 **9×Holding（0~8）**（本文 5×Holding 为早期打样口径，已扩展至 9 个）
 
-> 数据字典 = 预研 §0 表 5 条 Holding（一行在册，其余类型一律不入字典）。
+> 数据字典：早期打样按预研 5 条 Holding；**现行为 9×Holding（0~4 参数 + 5~8 温湿与振动遥测），详见 00-当前状态表-esp.md**。
 
 ### 0.2 引脚（预研 §7.2 固化）
 | ESP32 pin | 作用 | → MAX3485 |
 |---|---|---|
 | GPIO17 | TX | DI |
 | GPIO16 | RX | RO |
-| GPIO19 (RTS2) | DE/RE | DE + /RE |
+| GPIO10 (RTS，ESP32-S3 现行；原 GPIO19 已作废勿用) | DE/RE | DE + /RE |
 | 3V3 / GND | 供电 / 共地 | VCC / GND |
 
 ---
@@ -113,6 +113,6 @@ esp32-modbus-gateway/
 | GW-01/GW-08 | 0 基址字典 + 从站写路径整段校验（本期只读不写）|
 | GW-02 | 0x02 异常=MB_ENOREG 越界，非链路断；轮询打印区分 |
 | GW-10 | 115200-8N1 无校验 |
-| GW-07 | UART HW RTS → GPIO19 接 DE/RE |
+| GW-07 | UART HW RTS → GPIO10 接 DE/RE（原 GPIO19 已作废勿用） |
 | GW-04 | 唯一轮询任务独占主站 API |
 | GW-05 | 轮询周期 1000ms，控制 calloc 抖动 |

@@ -1,6 +1,6 @@
 # ESP32 Modbus 网关 —— 三源预研
 
-> 状态：预研完成（编码前门控，R31）
+> 状态：预研完成（**历史文档**：本文 GPIO19、ESP32-WROOM-32D 选型已作废；现行 DE/RE=GPIO10、板型 ESP32-S3-N16R8，以 00-当前状态表-esp.md 与 硬件配置-2026-09-22.md 为准）
 > 日期：2026-09-14
 > 交付物：本文档（源一源码行为 / 源二Issue区 / 源三坑清单，含 R29 四要素）
 > 本地源码依据版本：esp-modbus **v2.x → 实际构建 2.1.3**（组件版 managed `espressif__esp-modbus`）；示例基准 `examples/serial/mb_serial_master`（**v2.x API，`mbc_master_create_serial`**）。
@@ -216,23 +216,23 @@
 ### 7.1 板型与工具链
 | 项 | 取值 | 说明 |
 |---|---|---|
-| 模组 | **ESP32-WROOM-32D**（经典 ESP32 devkit）| UART2 支持 RS485 半双工，RTS 可作 DE/RE |
+| 模组 | **ESP32-WROOM-32D**（早期预研选型，已作废；现行板型为 **ESP32-S3-N16R8**）| UART2 支持 RS485 半双工，RTS 可作 DE/RE |
 | 工具链 | **ESP-IDF v5.4** | 沿用 pointer-desk `weather_clock` 已装版本；满足 esp-modbus v2.x 的 v5.0+ 要求（§六·项4 已解决）|
 | Modbus 库 | **esp-modbus v2.x（构建实得 2.1.3）** | 组件版由 `idf_component.yml` 解析，`mbc_master_create_serial` 全链（§3.4）|
 
-### 7.2 RS485 接线（ESP32-WROOM-32D → 板上 MAX3485）
+### 7.2 RS485 接线（早期选型 ESP32-WROOM-32D；现行板型 ESP32-S3-N16R8 → 板上 MAX3485）
 主站方向走 **UART2 硬件 RS485 半双工，DE/RE = RTS2 自动驱动**（§1.6）。波特率 **115200-8N1**。
 
 | ESP32 引脚 | 作用 | → MAX3485 引脚 |
 |---|---|---|
 | GPIO17（TXD2）| 主站 TX | **DI**（驱动输入）|
 | GPIO16（RXD2）| 主站 RX | **RO**（接收输出）|
-| GPIO19（RTS2，HW 自动）| **DE/RE** | **DE + /RE** 并接 |
+| ~~GPIO19（RTS2）~~ **已作废→现行 GPIO10**（原 GPIO19 未引出且属 USB2）| **DE/RE** | **DE + /RE** 并接（现接 GPIO10 → EN） |
 | 3V3 | 供电（MAX3485 是 3.3V 器件，勿接 5V）| VCC |
 | GND | 共地 | GND |
 | — | RS485 总线 | A / B → SoundDog MAX3485 的 A/B |
 
-> RTS 默认引脚 GPIO19（RTS2）；如需换引脚用 `uart_set_pin(..., rts=GPIO19, cts=UART_PIN_NO_CHANGE)` 显式指定。
+> 【已作废·勿用】早期预研默认 RTS 引脚为 GPIO19（RTS2）；实物 GPIO19 未引出且属 USB2，自 2026-09-22 起 DE/RE 固定用 **GPIO10**（`CONFIG_MB_UART_RTS=10`），勿再用 `rts=GPIO19`。
 
 ### 7.3 上行与阶段安排
 - **本期（FEAT-ESPGW-01）**：Modbus 主站 + 数据字典 + 轮询，结果**串口打印打样**，**不接 WiFi/MQTT**（复用 SoundDog 阶段4 用 USB-TTL 打断链路的思路，先把 Modbus 链路打穿）。
@@ -240,7 +240,7 @@
 - §六·项3 **轮询周期默认 1000ms**（对 `FMB_MASTER_TIMEOUT_MS_RESPOND=3000ms` 有富余），串口阶段先跑通、不够再调（关联 GW-03/GW-05）。
 
 ### 7.4 涉及坑清单联动
-- GW-07 在此板上即变为具体引脚：**确认 GPIO19(RTS2) 接了 MAX3485 的 DE+/RE**，且 `uart_set_mode(UART_MODE_RS485_HALF_DUPLEX)`；否则不翻转 DE → 无应答。
+- GW-07 在此板上即变为具体引脚：**确认 GPIO10 接了 MAX3485 的 DE+/RE（原预研 GPIO19 已作废勿用）**，且 `uart_set_mode(UART_MODE_RS485_HALF_DUPLEX)`；否则不翻转 DE → 无应答。
 - GW-10：两侧统一 **115200-8N1 无校验**（SoundDog 从站已是该配置，主站字典照 §0 表）。
 
 > 以上确认后，才按 R31 进入 `esp32-modbus-gateway` 的 ESP-IDF 工程骨架开发；当前**仍只交付预研文档，未落任何实现代码**。

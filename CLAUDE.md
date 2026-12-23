@@ -46,7 +46,7 @@
 | **改数据字典 / 寄存器映射** | `main/mb_param.h` ＋ `main/master_app.c`（描述符表）＋ `docs/spec/` |
 | **改轮询 / 主站行为** | `main/master_app.c`（⚠️ **`GW-04`：唯一任务独占主站 API**） |
 | **改 MQTT 上行 / 下行** | `main/wifi_mqtt.c` ＋ **必须同步 `tools/mqtt_payload.py`**（§九 唯一事实源） |
-| **改 SPI 屏 / LVGL** | `docs/features/FEAT-ESPGW-03-叠加SPI屏-LVGL-实现步骤.md`（坑清单 P-01~P-12） |
+| **改 SPI 屏 / LVGL** | ⚪ `FEAT-ESPGW-03` **已取消（不做，2026-12-23）**，无需改 SPI 屏；相关文档仅作历史存档 |
 | **规划功能方向（新 FEAT）** | `docs/features/` 下既有 `FEAT-ESPGW-0N`（01~05） |
 | **编译或烧录失败** | `.claude/rules.md §4` ＋ `docs/features/FEAT-ESPGW-04-…md §8`（**本机跑 `idf.py` 的可用配方**） |
 | **调试崩栈 / 死机** | `.workbuddy/memory/判据全集.md §一`（`T45`/`T48`/`T59`~`T62`）＋ `addr2line` 配方（`FEAT-ESPGW-04 §C`） |
